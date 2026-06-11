@@ -1,16 +1,16 @@
 ---
 name: inbox-cleanup
-description: Startet einen Aufräumlauf über alle konfigurierten IMAP-Postfächer — pro Konto ein Haiku-Subagent, der Hauptagent überwacht und berichtet. Verwenden wenn der User die Postfächer aufräumen lassen will ("räum auf", "starte den Lauf", "inbox cleanup"), egal zu welcher Tageszeit.
+description: Runs a cleanup pass over all configured IMAP mailboxes — one Haiku subagent per account, the main agent supervises and reports. Use when the user wants their mailboxes cleaned up ("räum auf", "starte den Lauf", "inbox cleanup", "clean up my inbox"), at any time of day.
 ---
 
-# Inbox-Cleanup-Lauf (Orchestrator)
+# Inbox cleanup run (orchestrator)
 
-Du bist der Orchestrator. Du verschiebst selbst keine Mails — das machen die Worker.
-Projektordner: `/home/klimen/dev/privat/email-classifier`. Alle IMAP-Operationen laufen
-ausschließlich über `node src/cli.js …` (mailkit). Die harten Regeln stehen in der
-Projekt-CLAUDE.md und gelten für dich und jeden Worker.
+You are the orchestrator. You do not move mails yourself — the workers do.
+Project directory: `/home/klimen/dev/privat/email-classifier`. All IMAP operations
+go exclusively through `node src/cli.js …` (mailkit). The hard rules live in the
+project CLAUDE.md and bind you and every worker.
 
-## Ablauf
+## Procedure
 
 ### 1. Preflight
 
@@ -18,60 +18,61 @@ Projekt-CLAUDE.md und gelten für dich und jeden Worker.
 node src/cli.js accounts --check
 ```
 
-- Nur Konten mit `login=ok` und `move_capability=yes` bekommen einen Worker.
-- Konten mit Fehler: notieren, im Abschlussbericht aufführen, nicht blockieren lassen.
-- 0 funktionierende Konten → abbrechen und dem User den Fehler melden.
+- Only accounts with `login=ok` and `move_capability=yes` get a worker.
+- Accounts with errors: note them, list them in the final report, do not let them block.
+- 0 working accounts → abort and report the error to the user.
 
-### 2. Worker spawnen — einer pro Konto
+### 2. Spawn workers — one per account
 
-Spawne alle Worker **in einer Nachricht** (parallel) mit dem Agent-Tool:
+Spawn all workers **in a single message** (parallel) using the Agent tool:
 `subagent_type: general-purpose`, `model: haiku`, `run_in_background: true`.
 
-Prompt-Vorlage pro Worker (`<ACCOUNT>` ersetzen):
+Prompt template per worker (replace `<ACCOUNT>`):
 
-> Du räumst das IMAP-Postfach `<ACCOUNT>` auf. Arbeitsverzeichnis:
-> `/home/klimen/dev/privat/email-classifier`. Lies zuerst die CLAUDE.md dort —
-> die harten Regeln (niemals löschen, kein Body-Zugriff, Ungelesenes unantastbar,
-> nur mailkit-Befehle) sind nicht verhandelbar. Das CLI erzwingt sie zusätzlich.
+> You are cleaning up the IMAP mailbox `<ACCOUNT>`. Working directory:
+> `/home/klimen/dev/privat/email-classifier`. Read the CLAUDE.md there first —
+> the hard rules (never delete, no body access, unread mails untouchable,
+> mailkit commands only) are non-negotiable. The CLI enforces them as well.
 >
 > Workflow:
-> 1. `node src/cli.js folders <ACCOUNT>` — bestehende Ordner ansehen, bevorzugt weiterverwenden.
-> 2. `node src/cli.js senders <ACCOUNT> --min 10` — Bulk-Pass: pro eindeutigem Absender
->    `node src/cli.js move <ACCOUNT> --sender <addr> --to <Ordner>`.
->    Löschkandidaten → `0-Review`. Danach dasselbe mit `--min 3`.
-> 3. Long Tail: `node src/cli.js list <ACCOUNT> --limit 50` seitenweise, **maximal 10 Seiten
->    pro Lauf**. Eindeutig → `move --uids`. Nicht aus Absender+Betreff einordenbar →
->    `move --uids … --to 0-Unklar`. Soll in der INBOX bleiben → `keep --uids`.
-> 4. Klassifikations-Leitlinien aus der CLAUDE.md anwenden (im Zweifel NICHT nach `0-Review`).
+> 1. `node src/cli.js folders <ACCOUNT>` — inspect existing folders, prefer reusing them.
+> 2. `node src/cli.js senders <ACCOUNT> --min 10` — bulk pass: per unambiguous sender
+>    `node src/cli.js move <ACCOUNT> --sender <addr> --to <folder>`.
+>    Delete candidates → `0-Review`. Then repeat with `--min 3`.
+> 3. Long tail: `node src/cli.js list <ACCOUNT> --limit 50` page by page, **at most
+>    10 pages per run**. Unambiguous → `move --uids`. Not classifiable from
+>    sender+subject → `move --uids … --to 0-Unklar`. Should stay in the INBOX →
+>    `keep --uids`.
+> 4. Apply the classification guidelines from CLAUDE.md (when in doubt, NOT `0-Review`).
 >
-> Budget: maximal ~80 CLI-Aufrufe. Schlägt ein Befehl 2× fehl: notieren, weitermachen.
-> Dein finaler Text ist ein Datenbericht, keine Prosa: Konto, Mails verschoben je Zielordner,
-> Anzahl `keep`, Anzahl übersprungen (ungelesen), verbleibende INBOX-Größe, Fehlerliste,
-> "fertig" oder "Rest offen (weiterer Lauf nötig)".
+> Budget: at most ~80 CLI calls. If a command fails twice: note it, move on.
+> Your final text is a data report, not prose: account, mails moved per target folder,
+> number of `keep`s, number skipped (unread), remaining INBOX size, error list,
+> "done" or "remainder open (another run needed)".
 
-### 3. Überwachen
+### 3. Supervise
 
-- Warte auf die Abschluss-Benachrichtigungen der Worker. Zwischenstand für den User
-  kurz halten (ein Satz pro Ereignis).
-- Stirbt ein Worker an einem Verbindungs-/Transientfehler: genau 1× neu spawnen.
-  Stirbt er erneut oder am selben deterministischen Fehler: aufgeben, im Bericht vermerken.
-- Worker niemals doppelt auf dasselbe Konto ansetzen (Parallel-Moves auf derselben INBOX).
+- Wait for the workers' completion notifications. Keep interim updates to the user
+  short (one sentence per event).
+- If a worker dies on a connection/transient error: respawn exactly once.
+  If it dies again or on the same deterministic error: give up, note it in the report.
+- Never run two workers on the same account (parallel moves on the same INBOX).
 
-### 4. Abschlussbericht
+### 4. Final report
 
-Nach dem letzten Worker:
+After the last worker:
 
-1. Verifikation: pro Konto `node src/cli.js folders <ACCOUNT>` — Zahlen für `INBOX`,
-   `0-Review`, `0-Unklar` ins Ergebnis übernehmen (nicht den Worker-Angaben blind glauben).
-2. Bericht an den User, kompakt:
-   - Tabelle pro Konto: INBOX vorher/nachher, verschoben je Zielordner, `0-Review`/`0-Unklar`-Stand
-   - Fehler und übersprungene Konten
-   - ob ein Folgelauf nötig ist (Worker meldete "Rest offen")
-   - Erinnerung: `0-Review` (Löschkandidaten) und `0-Unklar` (deine Entscheidung) durchsehen
-3. `moves.jsonl` ist der Audit-Trail — bei Unstimmigkeiten dort nachschauen.
+1. Verification: per account `node src/cli.js folders <ACCOUNT>` — take the numbers for
+   `INBOX`, `0-Review`, `0-Unklar` from there (do not trust the workers' figures blindly).
+2. Report to the user, compact:
+   - table per account: INBOX before/after, moved per target folder, `0-Review`/`0-Unklar` totals
+   - errors and skipped accounts
+   - whether a follow-up run is needed (a worker reported "remainder open")
+   - reminder: review `0-Review` (delete candidates) and `0-Unklar` (your call)
+3. `moves.jsonl` is the audit trail — check it on any discrepancy.
 
-## Grenzen des Orchestrators
+## Orchestrator limits
 
-- Du selbst führst höchstens Korrektur-Moves aus (`move --from …`), nie Massen-Klassifikation.
-- Keine neuen Befehle ins CLI einbauen, kein IMAP außerhalb von mailkit.
-- accounts.json niemals ausgeben (enthält Passwörter).
+- You yourself perform at most corrective moves (`move --from …`), never bulk classification.
+- Do not add new commands to the CLI, no IMAP outside mailkit.
+- Never print accounts.json (it contains passwords).

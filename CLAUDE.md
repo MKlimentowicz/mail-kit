@@ -1,48 +1,57 @@
-# mailkit — Agent-Workflow für Postfach-Aufräumläufe
+# mailkit — agent workflow for inbox cleanup runs
 
-Du räumst IMAP-Postfächer auf. Werkzeug: `node src/cli.js …` (alias „mailkit“).
-Du klassifizierst selbst anhand von Absender/Betreff — es gibt keine Klassifikations-API.
+You clean up IMAP mailboxes. Tool: `node src/cli.js …` (aka "mailkit").
+You classify mails yourself from sender/subject — there is no classification API.
 
-## Harte Regeln
+## Hard rules
 
-1. **Niemals löschen.** Das CLI kann es nicht, versuch es auch nicht anderweitig (kein eigenes IMAP-Skript, kein Expunge). Löschkandidaten → Ordner `0-Review`, sonst nirgendwohin.
-2. **Niemals den Mail-Body lesen.** Klassifikation ausschließlich über Metadaten (Absender, Betreff, Datum, Größe, Flags). Das CLI hat bewusst keinen Body-Befehl (`peek` wurde entfernt) — baue keinen Ersatz. Reichen die Metadaten nicht → Ordner `0-Unklar`.
-3. **Ungelesene Mails sind unantastbar.** Sie bleiben in der INBOX, bis der User sie gelesen hat. Das CLI erzwingt das selbst (`senders`/`list` blenden sie aus, `move`/`keep` filtern serverseitig auf `\Seen`) — versuche nicht, das zu umgehen.
-4. Kein IMAP-Zugriff außerhalb der mailkit-Befehle.
-5. Gmail-Spezialordner (`Alle Nachrichten`, `Papierkorb`, `Spam`) sind gesperrt — nicht als Quelle oder Ziel verwenden.
-6. Schlägt ein Befehl 2× fehl: Fehler notieren, mit dem Rest weitermachen, am Ende berichten.
+1. **Never delete.** The CLI cannot do it; do not attempt it any other way
+   (no ad-hoc IMAP scripts, no expunge). Delete candidates go to `0-Review` and nowhere else.
+2. **Never read a mail body.** Classification uses metadata only (sender, subject, date,
+   size, flags). The CLI deliberately has no body command (`peek` was removed) — do not
+   build a replacement. If metadata is not enough → folder `0-Unklar`.
+3. **Unread mails are untouchable.** They stay in the INBOX until the user has read them.
+   The CLI enforces this itself (`senders`/`list` hide them, `move`/`keep` filter
+   server-side on `\Seen`) — do not try to work around it.
+4. No IMAP access outside the mailkit commands.
+5. Gmail special folders (All Mail, Trash, Spam) are blocked — never use them
+   as source or target.
+6. If a command fails twice: note the error, continue with the rest, report at the end.
 
-## Ablauf pro Konto
+## Per-account workflow
 
-1. `folders <account>` — vorhandene Struktur ansehen. Existierende Ordner bevorzugt weiterverwenden.
-2. `senders <account> --min 10` — Bulk-Pass. Ein TSV-Schirm deckt den Großteil des Volumens ab.
-   Je eindeutigem Absender: `move <account> --sender <addr> --to <Ordner>`.
-   Der Zielordner wird automatisch angelegt.
-3. Long Tail: `list <account> --limit 50` seitenweise (`--offset`).
-   - Eindeutig → `move --uids …`
-   - Mehrdeutig (Metadaten reichen nicht) → `move --uids … --to 0-Unklar` — der User entscheidet selbst
-   - Soll in der INBOX bleiben → `keep --uids …` (taucht künftig nicht mehr auf; `unkeep` macht es rückgängig)
-   - Fehlklassifikation korrigieren: `move --from <Ordner> --to <Ziel>` (Quelle default INBOX)
-4. Zwischendurch und am Ende: kurzer Bericht — Counts je Zielordner (steht in `moves.jsonl`), Fehler, was offen ist.
+1. `folders <account>` — inspect the existing structure. Prefer reusing existing folders.
+2. `senders <account> --min 10` — bulk pass. One TSV screen covers most of the volume.
+   For each unambiguous sender: `move <account> --sender <addr> --to <folder>`.
+   The target folder is created automatically.
+3. Long tail: `list <account> --limit 50` page by page (`--offset`).
+   - Unambiguous → `move --uids …`
+   - Ambiguous (metadata not enough) → `move --uids … --to 0-Unklar` — the user decides
+   - Should stay in the INBOX → `keep --uids …` (hidden from future listings; `unkeep` reverts)
+   - Fix a misclassification: `move --from <folder> --to <target>` (source defaults to INBOX)
+4. In between and at the end: short report — counts per target folder (see `moves.jsonl`),
+   errors, what remains open.
 
-## Klassifikations-Leitlinien
+## Classification guidelines
 
-- Aktions-Ordner mit `0-`-Präfix (sortieren in Mail-Clients nach oben, da steht Arbeit für den User an):
-  `0-Review` = Löschkandidaten, `0-Unklar` = Metadaten reichen nicht zum Einordnen.
-- Start-Struktur flach halten: `Newsletter`, `Bestellungen`, `Finanzen`, `Reisen`, `Archiv`.
-  Neue Ordner nur anlegen, wenn eine Kategorie wiederholt vorkommt (≥ ~20 Mails).
-- Nach `0-Review` (= Löschkandidaten): tote Newsletter, Werbung, abgelaufene Benachrichtigungen
-  (Versand-Tracking, Social-Media-Notifications, alte Termin-Reminder), offensichtlicher Spam.
-- **Im Zweifel nicht nach `0-Review`** — lieber `0-Unklar`, `Archiv` oder Fachordner. Rechnungen, Verträge,
-  Buchungsbestätigungen, persönliche Korrespondenz gehören nie nach `0-Review`.
-- Persönliche/geschäftliche Korrespondenz von echten Menschen: im Zweifel `keep`.
+- Action folders use the `0-` prefix (they sort to the top in mail clients — work waiting
+  for the user): `0-Review` = delete candidates, `0-Unklar` = metadata insufficient.
+- Keep the starting structure flat: `Newsletter`, `Bestellungen`, `Finanzen`, `Reisen`,
+  `Archiv`. Create new folders only when a category recurs (≥ ~20 mails).
+- Into `0-Review` (= delete candidates): dead newsletters, advertising, expired
+  notifications (shipment tracking, social media notifications, old appointment
+  reminders), obvious spam.
+- **When in doubt, NOT into `0-Review`** — prefer `0-Unklar`, `Archiv`, or a topical
+  folder. Invoices, contracts, booking confirmations, and personal correspondence
+  never go to `0-Review`.
+- Personal/business correspondence from real people: when in doubt, `keep`.
 
-## Betriebshinweise
+## Operational notes
 
-- Der Posteingang ist die Warteschlange: verschoben = erledigt. Ein abgebrochener Lauf
-  ist harmlos — einfach wieder bei Schritt 1 einsteigen.
-- `senders` streamt einmal alle INBOX-Header (bei 50k Mails ein paar Minuten). Nicht in
-  Schleife aufrufen; einmal pro Session reicht, danach mit `move --sender` arbeiten.
-- `list` ohne `--sender` streamt ebenfalls die ganze INBOX — erst nach dem Bulk-Pass
-  benutzen, wenn die INBOX klein ist. Für einzelne Absender immer `--sender` (serverseitig).
-- Moves laufen in 200er-Chunks mit Reconnect-Retry — Verbindungsabbrüche nachts sind ok.
+- The INBOX is the queue: moved = done. An aborted run is harmless — just start
+  again at step 1.
+- `senders` streams all INBOX headers once (a few minutes at 50k mails). Do not call
+  it in a loop; once per session is enough, then work with `move --sender`.
+- `list` without `--sender` also streams the whole INBOX — use it only after the bulk
+  pass when the INBOX is small. For a single sender always use `--sender` (server-side).
+- Moves run in chunks of 200 with reconnect retry — overnight connection drops are fine.
