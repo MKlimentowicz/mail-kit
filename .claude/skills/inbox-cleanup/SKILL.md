@@ -22,6 +22,18 @@ node src/cli.js accounts --check
 - Accounts with errors: note them, list them in the final report, do not let them block.
 - 0 working accounts → abort and report the error to the user.
 
+**Taxonomy gate:** `taxonomy.md` in the project root is the binding sender → folder
+mapping. If it is missing or still marked DRAFT: generate/refresh a proposal from
+`node src/cli.js senders <account> --min 2 --limit 250` (reuse existing folders from
+`folders`), then STOP and ask the user to approve it. No bulk run without an
+approved taxonomy.
+
+When generating or extending the proposal, **consolidate before proposing**:
+a standalone entity folder only where volume/importance justifies it; group related
+smaller senders into category folders (Energie = power+gas suppliers, Shopping,
+Banken, Auto, Versicherungen, Behoerden, Reisen, Anwaelte, …). Keep the folder
+count low — the user prefers a handful of well-chosen folders over one per shop.
+
 ### 2. Spawn workers — one per account
 
 Spawn all workers **in a single message** (parallel) using the Agent tool:
@@ -35,15 +47,18 @@ Prompt template per worker (replace `<ACCOUNT>`):
 > mailkit commands only) are non-negotiable. The CLI enforces them as well.
 >
 > Workflow:
-> 1. `node src/cli.js folders <ACCOUNT>` — inspect existing folders, prefer reusing them.
-> 2. `node src/cli.js senders <ACCOUNT> --min 10` — bulk pass: per unambiguous sender
->    `node src/cli.js move <ACCOUNT> --sender <addr> --to <folder>`.
->    Delete candidates → `0-Review`. Then repeat with `--min 3`.
+> 1. Read `taxonomy.md` — the binding sender → folder mapping (exact address first,
+>    then domain). Then `node src/cli.js folders <ACCOUNT>` for the existing structure.
+> 2. `node src/cli.js senders <ACCOUNT> --min 3` — bulk pass: for every sender covered
+>    by the taxonomy: `node src/cli.js move <ACCOUNT> --sender <addr> --to <folder>`.
+>    Senders not in the taxonomy: apply the defaults at the bottom of taxonomy.md;
+>    if that is not clearly decidable, leave them for the long tail.
 > 3. Long tail: `node src/cli.js list <ACCOUNT> --limit 50` page by page, **at most
->    10 pages per run**. Unambiguous → `move --uids`. Not classifiable from
->    sender+subject → `move --uids … --to 0-Unklar`. Should stay in the INBOX →
+>    10 pages per run**. Taxonomy/defaults decide → `move --uids`. Not classifiable
+>    from sender+subject → `move --uids … --to 0-Unklar`. Should stay in the INBOX →
 >    `keep --uids`.
 > 4. Apply the classification guidelines from CLAUDE.md (when in doubt, NOT `0-Review`).
+>    Collect unmapped senders with ≥5 mails in your report as taxonomy extension proposals.
 >
 > Budget: at most ~80 CLI calls. If a command fails twice: note it, move on.
 > Your final text is a data report, not prose: account, mails moved per target folder,

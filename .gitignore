@@ -1,5 +1,6 @@
 accounts.json
 moves.jsonl
+taxonomy.md
 node_modules/
 *.log
 CLAUDE.local.md

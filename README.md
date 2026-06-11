@@ -1,14 +1,75 @@
 # mailkit
 
 Token-efficient IMAP toolkit for AI-driven inbox cleanup.
-Claude (Code) drives the CLI and classifies mails itself — there is no API integration.
 
-**Safety model:** There is no delete command and no body access —
-classification uses sender/subject/metadata only. Mails are only ever moved.
-Unread mails are untouchable: they stay in the INBOX until you have read them
-(every command filters server-side on `\Seen`).
-Delete candidates go to `0-Review`, mails that can't be classified from metadata
-go to `0-Unklar` (both sort to the top) — the final decision is always yours.
+## How it works
+
+You have thousands of mails in your INBOX. mailkit lets an AI agent (Claude Code)
+sort them into folders — without ever reading a mail body, without ever deleting
+anything, and without touching what you haven't read yet.
+
+The division of labor:
+
+- **The CLI (this repo)** is a deliberately dumb pair of hands: list folders,
+  aggregate the INBOX by sender, move mails, mark mails. It exposes metadata only
+  (sender, subject, date, size, flags) and physically lacks the dangerous
+  operations — there is no delete command and no body access in the code.
+- **The agent** is the brain. It reads the sender/subject tables the CLI prints,
+  decides where each mail belongs, and issues move commands.
+- **You** stay the judge. The agent sorts against a folder mapping you approved
+  (`taxonomy.md`), and everything it isn't sure about lands in two folders that
+  sort to the top of your mail client, waiting for your verdict.
+
+A cleanup run looks like this:
+
+```
+/inbox-cleanup
+     │
+     ├─ preflight: login check per account, taxonomy approved?
+     │
+     ├─ one worker per mailbox (cheap model, parallel)
+     │     │
+     │     ├─ senders report: 900 mails collapse into ~200 sender lines
+     │     ├─ bulk pass:   move --sender x@shop.de --to Shopping   (taxonomy)
+     │     ├─ long tail:   page through the rest, decide per mail
+     │     │                 sure        → entity/category folder
+     │     │                 delete-ish  → 0-Review   (top of folder list)
+     │     │                 can't tell  → 0-Unklar   (top of folder list)
+     │     │                 keep here   → marked, never shown again
+     │     └─ data report back to the orchestrator
+     │
+     └─ orchestrator verifies the numbers via IMAP and reports:
+        INBOX before/after, mails per folder, errors, what's left
+```
+
+Because the INBOX itself is the work queue (moved = done), runs are interruptible
+and repeatable: each `/inbox-cleanup` processes the next slice, an aborted run
+costs nothing.
+
+## Safety guarantees (enforced by the CLI, not by trust)
+
+1. **No deletion.** There is no delete/expunge command. Delete candidates go to
+   `0-Review`; emptying that folder is always your manual act.
+2. **No body access.** Classification uses sender/subject/metadata only. The body
+   never leaves your mail server.
+3. **Unread mails are untouchable.** Every command filters server-side on `\Seen`.
+   What you haven't read stays exactly where it is.
+
+Plus: Gmail special folders (All Mail/Trash/Spam) are blocked, moves require the
+IMAP MOVE capability (no copy+delete fallback), and every move is appended to
+`moves.jsonl` as an audit trail.
+
+## The taxonomy
+
+`taxonomy.md` (gitignored — it contains your personal sender list) maps senders
+to folders and is the agent's binding rulebook. The agent generates a proposal
+from your real INBOX, you edit and approve it once, then all workers follow it.
+
+Folder philosophy: **flat and consolidated**. Standalone folders only for
+high-volume/important senders (`Allianz`, `Telekom`); related smaller senders are
+grouped into category folders (`Energie`, `Shopping`, `Banken`, `Auto`, …).
+Unmapped senders with volume show up in the report as extension proposals, so the
+taxonomy grows under your control.
 
 ## Setup
 
@@ -32,10 +93,8 @@ Instead of a plaintext password you can use `"passwordEnv": "MY_VAR"`
 
 ## Running a cleanup
 
-In Claude Code: `/inbox-cleanup` — spawns one Haiku subagent per account
-(bulk pass by sender, then the long tail) while the main agent supervises
-and delivers a verified report at the end. Safe to run repeatedly: the INBOX
-is the queue, each run processes the next slice.
+In Claude Code: `/inbox-cleanup` — runs the flow shown above. On the first run it
+will stop after generating the taxonomy proposal and ask for your approval.
 
 ## Commands
 
@@ -51,7 +110,6 @@ node src/cli.js unkeep <account> --uids 1,2,3        # remove the Keep mark
 ```
 
 Output is TSV with a `#` header row. Progress/diagnostics go to stderr.
-Every move is recorded in `moves.jsonl` (audit trail).
 
 ## Gmail behavior
 

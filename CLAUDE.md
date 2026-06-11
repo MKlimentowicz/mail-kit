@@ -34,16 +34,26 @@ You classify mails yourself from sender/subject — there is no classification A
 
 ## Classification guidelines
 
+- **`taxonomy.md` is the binding sender → folder mapping.** Apply it before any own
+  judgment: exact address match first, then domain match. The user approves and edits
+  this file — never contradict it. If it is missing or marked DRAFT, do not run bulk
+  classification; ask the user to approve it first.
+- Folder scheme: **flat, consolidated**. A standalone entity folder only where
+  volume or importance justifies it (e.g. `Allianz`, `Telekom`, `Apple`). Related
+  smaller senders are grouped into category folders (`Energie` for power+gas,
+  `Shopping` for shops like Refurbed/MediaMarkt, `Banken`, `Auto`, `Versicherungen`,
+  `Behoerden`, `Reisen`, `Anwaelte`). When proposing taxonomy entries, always check
+  for such obvious consolidations first — keep the folder count low. Reuse existing
+  folders; suggest new entries via the report (do not invent folders ad hoc —
+  extend taxonomy.md proposals instead).
 - Action folders use the `0-` prefix (they sort to the top in mail clients — work waiting
   for the user): `0-Review` = delete candidates, `0-Unklar` = metadata insufficient.
-- Keep the starting structure flat: `Newsletter`, `Bestellungen`, `Finanzen`, `Reisen`,
-  `Archiv`. Create new folders only when a category recurs (≥ ~20 mails).
 - Into `0-Review` (= delete candidates): dead newsletters, advertising, expired
   notifications (shipment tracking, social media notifications, old appointment
   reminders), obvious spam.
-- **When in doubt, NOT into `0-Review`** — prefer `0-Unklar`, `Archiv`, or a topical
-  folder. Invoices, contracts, booking confirmations, and personal correspondence
-  never go to `0-Review`.
+- **When in doubt, NOT into `0-Review`** — prefer `0-Unklar` or the entity folder.
+  Invoices, contracts, booking confirmations, and personal correspondence never
+  go to `0-Review`.
 - Personal/business correspondence from real people: when in doubt, `keep`.
 
 ## Operational notes
