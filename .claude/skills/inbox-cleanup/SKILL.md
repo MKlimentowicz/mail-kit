@@ -1,12 +1,15 @@
 ---
 name: inbox-cleanup
 description: Runs a cleanup pass over all configured IMAP mailboxes — one Haiku subagent per account, the main agent supervises and reports. Use when the user wants their mailboxes cleaned up ("räum auf", "starte den Lauf", "inbox cleanup", "clean up my inbox"), at any time of day.
+model: sonnet
+effort: medium
 ---
 
 # Inbox cleanup run (orchestrator)
 
 You are the orchestrator. You do not move mails yourself — the workers do.
-Project directory: `/home/klimen/dev/privat/email-classifier`. All IMAP operations
+Project directory: the repository root containing this skill (where `src/cli.js`
+and `CLAUDE.md` live). All IMAP operations
 go exclusively through `node src/cli.js …` (mailkit). The hard rules live in the
 project CLAUDE.md and bind you and every worker.
 
@@ -39,10 +42,11 @@ count low — the user prefers a handful of well-chosen folders over one per sho
 Spawn all workers **in a single message** (parallel) using the Agent tool:
 `subagent_type: general-purpose`, `model: haiku`, `run_in_background: true`.
 
-Prompt template per worker (replace `<ACCOUNT>`):
+Prompt template per worker (replace `<ACCOUNT>`; replace `<PROJECT_ROOT>` with
+the absolute path of the repository root):
 
 > You are cleaning up the IMAP mailbox `<ACCOUNT>`. Working directory:
-> `/home/klimen/dev/privat/email-classifier`. Read the CLAUDE.md there first —
+> `<PROJECT_ROOT>`. Read the CLAUDE.md there first —
 > the hard rules (never delete, no body access, unread mails untouchable,
 > mailkit commands only) are non-negotiable. The CLI enforces them as well.
 >

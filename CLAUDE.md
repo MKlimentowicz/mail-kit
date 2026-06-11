@@ -58,6 +58,10 @@ You classify mails yourself from sender/subject — there is no classification A
 
 ## Operational notes
 
+- **Work directly in the main checkout** (the project root) — never in a git
+  worktree. `taxonomy.md`, `accounts.json` and `moves.jsonl` are
+  gitignored and exist only here; a worktree would not see them. Background-session
+  worktree isolation is disabled via `.claude/settings.json` (`bgIsolation: none`).
 - The INBOX is the queue: moved = done. An aborted run is harmless — just start
   again at step 1.
 - `senders` streams all INBOX headers once (a few minutes at 50k mails). Do not call

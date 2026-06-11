@@ -1,10 +1,10 @@
-# mailkit
+# mail-kit
 
 Token-efficient IMAP toolkit for AI-driven inbox cleanup.
 
 ## How it works
 
-You have thousands of mails in your INBOX. mailkit lets an AI agent (Claude Code)
+You have thousands of mails in your INBOX. mail-kit lets an AI agent (Claude Code)
 sort them into folders — without ever reading a mail body, without ever deleting
 anything, and without touching what you haven't read yet.
 
