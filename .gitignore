@@ -1,0 +1,4 @@
+accounts.json
+moves.jsonl
+node_modules/
+*.log

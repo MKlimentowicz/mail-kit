@@ -1,0 +1,14 @@
+{
+  "name": "mailkit",
+  "version": "0.1.0",
+  "description": "Token-efficient IMAP toolkit for agent-driven inbox cleanup",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "mailkit": "src/cli.js"
+  },
+  "dependencies": {
+    "commander": "^15.0.0",
+    "imapflow": "^1.4.0"
+  }
+}
